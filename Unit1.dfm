@@ -2,7 +2,7 @@ object SGLMainForm: TSGLMainForm
   Left = 0
   Top = 0
   ClientHeight = 750
-  ClientWidth = 934
+  ClientWidth = 1094
   Color = clBtnFace
   CustomTitleBar.CaptionAlignment = taCenter
   CustomTitleBar.Control = TitleBarPanel1
@@ -42,15 +42,14 @@ object SGLMainForm: TSGLMainForm
   TextHeight = 15
   object Splitter1: TSplitter
     AlignWithMargins = True
-    Left = 524
+    Left = 695
     Top = 109
     Height = 635
     Margins.Bottom = 6
     Beveled = True
     OnAfterResize = FormResize
-    ExplicitLeft = 518
-    ExplicitTop = 106
-    ExplicitHeight = 644
+    ExplicitLeft = 564
+    ExplicitTop = 115
   end
   object Splitter4: TSplitter
     Left = 200
@@ -62,7 +61,7 @@ object SGLMainForm: TSGLMainForm
     AlignWithMargins = True
     Left = 3
     Top = 74
-    Width = 928
+    Width = 1088
     Height = 29
     Align = alTop
     ParentColor = False
@@ -75,9 +74,9 @@ object SGLMainForm: TSGLMainForm
   end
   object Panel1: TPanel
     AlignWithMargins = True
-    Left = 533
+    Left = 704
     Top = 109
-    Width = 398
+    Width = 387
     Height = 638
     Align = alClient
     BevelOuter = bvNone
@@ -85,7 +84,7 @@ object SGLMainForm: TSGLMainForm
     object Splitter2: TSplitter
       Left = 0
       Top = 409
-      Width = 398
+      Width = 387
       Height = 3
       Cursor = crVSplit
       Align = alTop
@@ -96,7 +95,7 @@ object SGLMainForm: TSGLMainForm
     object Panel2: TPanel
       Left = 0
       Top = 412
-      Width = 398
+      Width = 387
       Height = 226
       Align = alClient
       BevelOuter = bvNone
@@ -105,7 +104,7 @@ object SGLMainForm: TSGLMainForm
         AlignWithMargins = True
         Left = 97
         Top = 3
-        Width = 204
+        Width = 193
         Height = 101
         Margins.Left = 55
         Margins.Right = 55
@@ -120,7 +119,7 @@ object SGLMainForm: TSGLMainForm
         ExplicitHeight = 134
       end
       object NextImgBtn: TSpeedButton
-        Left = 356
+        Left = 345
         Top = 0
         Width = 42
         Height = 107
@@ -159,7 +158,7 @@ object SGLMainForm: TSGLMainForm
       object Splitter3: TSplitter
         Left = 0
         Top = 107
-        Width = 398
+        Width = 387
         Height = 3
         Cursor = crVSplit
         Align = alBottom
@@ -172,7 +171,7 @@ object SGLMainForm: TSGLMainForm
         AlignWithMargins = True
         Left = 55
         Top = 113
-        Width = 288
+        Width = 277
         Height = 110
         Margins.Left = 55
         Margins.Right = 55
@@ -197,7 +196,7 @@ object SGLMainForm: TSGLMainForm
     object ScrollBox1: TScrollBox
       Left = 0
       Top = 0
-      Width = 398
+      Width = 387
       Height = 409
       Margins.Left = 6
       Margins.Top = 6
@@ -217,7 +216,7 @@ object SGLMainForm: TSGLMainForm
         AlignWithMargins = True
         Left = 14
         Top = 206
-        Width = 378
+        Width = 367
         Height = 42
         Margins.Left = 14
         Margins.Top = 6
@@ -239,7 +238,7 @@ object SGLMainForm: TSGLMainForm
       object InfoPanel: TPanel
         Left = 0
         Top = 0
-        Width = 398
+        Width = 387
         Height = 200
         Align = alTop
         BevelOuter = bvNone
@@ -248,7 +247,7 @@ object SGLMainForm: TSGLMainForm
           AlignWithMargins = True
           Left = 14
           Top = 3
-          Width = 381
+          Width = 370
           Height = 32
           Margins.Left = 14
           Align = alTop
@@ -259,18 +258,20 @@ object SGLMainForm: TSGLMainForm
           Font.Style = []
           ParentFont = False
           ShowAccelChar = False
+          WordWrap = True
           ExplicitWidth = 7
         end
         object DeveloperLabel: TLabel
           AlignWithMargins = True
           Left = 14
           Top = 41
-          Width = 381
+          Width = 370
           Height = 15
           Cursor = crHandPoint
           Margins.Left = 14
           Align = alTop
           ShowAccelChar = False
+          WordWrap = True
           OnClick = DeveloperLabelClick
           OnMouseEnter = DeveloperLabelMouseEnter
           OnMouseLeave = DeveloperLabelMouseLeave
@@ -280,12 +281,13 @@ object SGLMainForm: TSGLMainForm
           AlignWithMargins = True
           Left = 14
           Top = 62
-          Width = 381
+          Width = 370
           Height = 15
           Cursor = crHandPoint
           Margins.Left = 14
           Align = alTop
           ShowAccelChar = False
+          WordWrap = True
           OnClick = DeveloperLabelClick
           OnMouseEnter = DeveloperLabelMouseEnter
           OnMouseLeave = DeveloperLabelMouseLeave
@@ -295,12 +297,13 @@ object SGLMainForm: TSGLMainForm
           AlignWithMargins = True
           Left = 14
           Top = 83
-          Width = 381
+          Width = 370
           Height = 15
           Cursor = crHandPoint
           Margins.Left = 14
           Align = alTop
           ShowAccelChar = False
+          WordWrap = True
           OnClick = DeveloperLabelClick
           OnMouseEnter = DeveloperLabelMouseEnter
           OnMouseLeave = DeveloperLabelMouseLeave
@@ -310,12 +313,13 @@ object SGLMainForm: TSGLMainForm
           AlignWithMargins = True
           Left = 14
           Top = 104
-          Width = 381
+          Width = 370
           Height = 15
           Cursor = crHandPoint
           Margins.Left = 14
           Align = alTop
           ShowAccelChar = False
+          WordWrap = True
           OnClick = DeveloperLabelClick
           OnMouseEnter = DeveloperLabelMouseEnter
           OnMouseLeave = DeveloperLabelMouseLeave
@@ -325,12 +329,13 @@ object SGLMainForm: TSGLMainForm
           AlignWithMargins = True
           Left = 14
           Top = 125
-          Width = 381
+          Width = 370
           Height = 15
           Cursor = crHandPoint
           Margins.Left = 14
           Align = alTop
           ShowAccelChar = False
+          WordWrap = True
           OnClick = DeveloperLabelClick
           OnMouseEnter = DeveloperLabelMouseEnter
           OnMouseLeave = DeveloperLabelMouseLeave
@@ -340,12 +345,13 @@ object SGLMainForm: TSGLMainForm
           AlignWithMargins = True
           Left = 14
           Top = 146
-          Width = 381
+          Width = 370
           Height = 15
           Cursor = crHandPoint
           Margins.Left = 14
           Align = alTop
           ShowAccelChar = False
+          WordWrap = True
           OnClick = DeveloperLabelClick
           OnMouseEnter = DeveloperLabelMouseEnter
           OnMouseLeave = DeveloperLabelMouseLeave
@@ -355,11 +361,12 @@ object SGLMainForm: TSGLMainForm
           AlignWithMargins = True
           Left = 14
           Top = 167
-          Width = 381
+          Width = 370
           Height = 15
           Cursor = crHandPoint
           Margins.Left = 14
           Align = alTop
+          WordWrap = True
           OnClick = DeveloperLabelClick
           OnMouseEnter = DeveloperLabelMouseEnter
           OnMouseLeave = DeveloperLabelMouseLeave
@@ -372,7 +379,7 @@ object SGLMainForm: TSGLMainForm
     AlignWithMargins = True
     Left = 209
     Top = 109
-    Width = 309
+    Width = 480
     Height = 638
     Align = alLeft
     BevelOuter = bvNone
@@ -389,7 +396,7 @@ object SGLMainForm: TSGLMainForm
       AlignWithMargins = True
       Left = 3
       Top = 37
-      Width = 303
+      Width = 474
       Height = 598
       Align = alClient
       Columns = <
@@ -401,7 +408,7 @@ object SGLMainForm: TSGLMainForm
       DoubleBuffered = True
       Font.Charset = DEFAULT_CHARSET
       Font.Color = clWindowText
-      Font.Height = -15
+      Font.Height = -13
       Font.Name = 'Segoe UI'
       Font.Style = []
       FlatScrollBars = True
@@ -421,13 +428,14 @@ object SGLMainForm: TSGLMainForm
       OnKeyDown = ListView1KeyDown
       OnKeyPress = ListView1KeyPress
       OnMouseLeave = ListView1MouseLeave
+      OnMouseMove = ListView1MouseMove
       OnSelectItem = ListView1SelectItem
     end
     object Panel4: TPanel
       AlignWithMargins = True
       Left = 3
       Top = 3
-      Width = 303
+      Width = 474
       Height = 28
       Align = alTop
       BevelOuter = bvNone
@@ -436,7 +444,7 @@ object SGLMainForm: TSGLMainForm
         AlignWithMargins = True
         Left = 68
         Top = 0
-        Width = 76
+        Width = 77
         Height = 28
         Margins.Left = 0
         Margins.Top = 0
@@ -457,9 +465,9 @@ object SGLMainForm: TSGLMainForm
       end
       object ComboBox2: TComboBox
         AlignWithMargins = True
-        Left = 147
+        Left = 148
         Top = 0
-        Width = 108
+        Width = 133
         Height = 28
         Margins.Left = 0
         Margins.Top = 0
@@ -479,9 +487,9 @@ object SGLMainForm: TSGLMainForm
         OnChange = ComboBox2Change
       end
       object PlatformBtn: TButton
-        Left = 258
+        Left = 439
         Top = 0
-        Width = 45
+        Width = 35
         Height = 28
         Hint = 'Filter by Platform'
         Align = alClient
@@ -515,12 +523,28 @@ object SGLMainForm: TSGLMainForm
         TabOrder = 0
         OnChange = Edit1Change
       end
+      object TrackBar1: TTrackBar
+        AlignWithMargins = True
+        Left = 287
+        Top = 3
+        Width = 149
+        Height = 22
+        Hint = 'Cover size ( Ctrl+ / Ctrl- )'
+        Align = alLeft
+        Enabled = False
+        Max = 100
+        ShowSelRange = False
+        TabOrder = 4
+        TickMarks = tmBoth
+        TickStyle = tsNone
+        OnChange = TrackBar1Change
+      end
     end
   end
   object TitleBarPanel1: TTitleBarPanel
     Left = 0
     Top = 0
-    Width = 934
+    Width = 1094
     Height = 30
     CustomButtons = <
       item
@@ -532,7 +556,7 @@ object SGLMainForm: TSGLMainForm
         OnClick = TitleBarPanel1CustomButtons0Click
       end>
     DesignSize = (
-      934
+      1094
       30)
     object Image1: TImage
       Left = 0
@@ -625,7 +649,7 @@ object SGLMainForm: TSGLMainForm
   object ScrollBox3: TScrollBox
     Left = 0
     Top = 30
-    Width = 934
+    Width = 1094
     Height = 41
     HorzScrollBar.Smooth = True
     HorzScrollBar.Tracking = True
@@ -717,10 +741,22 @@ object SGLMainForm: TSGLMainForm
           Caption = 'Show Images'
           OnClick = ShowImagesMenuItemClick
         end
-        object Imagegroup1: TMenuItem
-          Caption = 'Image group'
+        object PrimareImageMenuItem: TMenuItem
+          Caption = 'Primary Image'
           object BoxesMenuItem: TMenuItem
             Caption = 'Boxes'
+            OnClick = BoxesMenuItemClick
+          end
+          object N3DBoxesMenuItem: TMenuItem
+            Caption = '3DBoxes'
+            OnClick = BoxesMenuItemClick
+          end
+          object CartsMenuItem: TMenuItem
+            Caption = 'Carts'
+            OnClick = BoxesMenuItemClick
+          end
+          object N3DCartsMenuItem: TMenuItem
+            Caption = '3DCarts'
             OnClick = BoxesMenuItemClick
           end
           object GametitleMenuItem: TMenuItem
@@ -730,6 +766,33 @@ object SGLMainForm: TSGLMainForm
           object ScreenshotsMenuItem: TMenuItem
             Caption = 'Screenshots'
             OnClick = BoxesMenuItemClick
+          end
+        end
+        object SecundaryImageMenuItem: TMenuItem
+          Caption = 'Secundary Image'
+          object BoxesMenuItem2: TMenuItem
+            Caption = 'Boxes'
+            OnClick = BoxesMenuItem2Click
+          end
+          object N3DBoxesMenuItem2: TMenuItem
+            Caption = '3DBoxes'
+            OnClick = BoxesMenuItem2Click
+          end
+          object CartsMenuItem2: TMenuItem
+            Caption = 'Carts'
+            OnClick = BoxesMenuItem2Click
+          end
+          object N3DCartsMenuItem2: TMenuItem
+            Caption = '3DCarts'
+            OnClick = BoxesMenuItem2Click
+          end
+          object GametitleMenuItem2: TMenuItem
+            Caption = 'Game title'
+            OnClick = BoxesMenuItem2Click
+          end
+          object ScreenshotsMenuItem2: TMenuItem
+            Caption = 'Screenshots'
+            OnClick = BoxesMenuItem2Click
           end
         end
         object N1: TMenuItem
@@ -853,6 +916,10 @@ object SGLMainForm: TSGLMainForm
       Caption = 'Manual'
       Enabled = False
       OnClick = ManualMenuItemClick
+    end
+    object ViewImagesMenuItem: TMenuItem
+      Caption = 'View Images...'
+      OnClick = ViewImagesMenuItemClick
     end
     object N6: TMenuItem
       Caption = '-'

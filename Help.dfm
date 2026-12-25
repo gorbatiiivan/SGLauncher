@@ -22,7 +22,7 @@ object HelpForm: THelpForm
     Top = 0
     Width = 635
     Height = 441
-    ActivePage = TabSheet1
+    ActivePage = TabSheet2
     Align = alClient
     TabOrder = 0
     TabStop = False
@@ -247,7 +247,6 @@ object HelpForm: THelpForm
           
             ' The "torrents" folder is not required when using the full versi' +
             'ons of eXo projects. '
-          ' Download and unpack "torrents.zip" and restart the launcher'
           ''
           
             '// -------------------------------------------------------------' +
@@ -255,9 +254,8 @@ object HelpForm: THelpForm
             '----------------'
           ''
           
-            'F5          = Automatically rebuild the binary cache (requires "' +
-            'Use Binary Cache" to be enabled in the tray menu).'
-          'Ctrl+ / Ctrl- = Resize items in Thumbnails and Extended List.')
+            'F5  =  Automatically rebuild the binary cache (requires "Use Bin' +
+            'ary Cache" to be enabled in the tray menu).')
         ReadOnly = True
         TabOrder = 0
       end

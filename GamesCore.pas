@@ -32,6 +32,7 @@ type
     procedure ClearGameInfo;
     procedure UpdateGenreSeriesComboForCurrentPlatform;
     procedure ShowGameByIndex(const ItemIndex: Integer);
+    procedure UpdateFullScreenInfo;
     procedure UpdateMenuItemsForCurrentGame;
     procedure LoadImageWithRetry(const FileName: string;
               Image: TImage; MaxRetries: Integer = 1);
@@ -1100,6 +1101,7 @@ begin
             Edit1.Enabled := True;
             ComboBox1.Enabled := True;
             ComboBox2.Enabled := True;
+            TrackBar1.Enabled := True;
             PlatformBtn.Enabled := True;
             ScrollBox1.Enabled := True;
             NextImgBtn.Enabled := True;
@@ -1440,6 +1442,34 @@ begin
   StartImageLoadThread(ItemIndex, RealIndex);
 end;
 
+procedure TSGLMainFormHelper.UpdateFullScreenInfo;
+var
+  RealIdx: Integer;
+begin
+  // 1. Проверки
+  if (ListView1.ItemIndex < 0) or not Assigned(FullScreenForm) then Exit;
+  RealIdx := FFilteredIndices[ListView1.ItemIndex];
+
+  // 2. Заполняем инфо-панель
+  FullScreenForm.Label1.Caption := FGameData[RealIdx].GameName;
+  FullScreenForm.Label2.Caption := GetImageInfoText;
+  FullScreenForm.DeveloperLabel.Caption := 'Developer: ' + FGameData[RealIdx].Developer;
+  FullScreenForm.PlatformLabel.Caption  := 'Platform: ' + FGameData[RealIdx].Platforms;
+  if FGameData[RealIdx].ReleaseYear > 0 then
+    FullScreenForm.ReleaseLabel.Caption := 'Release year: ' + IntToStr(FGameData[RealIdx].ReleaseYear)
+  else
+    FullScreenForm.ReleaseLabel.Caption := 'Release year: unknown';
+  FullScreenForm.PublisherLabel.Caption := 'Publisher: ' + FGameData[RealIdx].Publisher;
+  FullScreenForm.GenreLabel.Caption     := 'Genre: ' + FGameData[RealIdx].Genre;
+  FullScreenForm.SeriesLabel.Caption    := 'Series: ' + FGameData[RealIdx].Series;
+  FullScreenForm.PlayModeLabel.Caption  := 'Play Mode: ' + FGameData[RealIdx].PlayMode;
+  FullScreenForm.NoteLabel.Caption      := FGameData[RealIdx].Notes;
+
+  // 3. Ширина ScrollBox уже актуальна — считаем высоту заметки
+  FullScreenForm.FormResize(nil);
+  ResizeLabelToText(FullScreenForm.NoteLabel);
+end;
+
 procedure TSGLMainFormHelper.UpdateMenuItemsForCurrentGame;
 var
   RealIndex: Integer;
@@ -1482,6 +1512,11 @@ begin
    DeletearchiveMenuItem.Visible   := False;
    N4.Visible                      := False;
   end;
+
+  // 6. View Images...
+  {if Assigned(ViewImagesMenuItem) then
+  ViewImagesMenuItem.Enabled :=(ImgCurIndex >= 0) and (ImgList.Count > 0) and
+    Assigned(ScreenShotImage.Picture.Graphic);}
 end;
 
 procedure TSGLMainFormHelper.LoadImageWithRetry(const FileName: string;
@@ -1647,12 +1682,14 @@ begin
                 ScreenShotImage.Picture := nil;
                 ImgCurIndex := -1;
                 if Assigned(FullScreenForm) and FullScreenForm.Showing then
+                 begin
+                  FullScreenForm.FullScreenImage.Picture := nil;
                   FullScreenForm.Label2.Caption := GetImageInfoText;
+                 end;
                 NextImgBtn.Enabled := False;
                 PrevImgBtn.Enabled := False;
               end;
             end);
-
         finally
           if Assigned(LocalImgList) then
             LocalImgList.Free;
@@ -4025,6 +4062,13 @@ var
   SrcRow, DstRow: PByte;
   y: Integer;
   WPath: WideString;      // <-- держим строку живой на время вызова
+  Src: IWICBitmapSource;
+  Xform: IWICBitmapSourceTransform;
+  TW, TH, XStride, BPP: UINT;
+  Fmt: TGUID;
+  Buf: TBytes;
+  Mem: IWICBitmap;
+  Rct: WICRect;
 begin
   Result := nil;
   if not TFile.Exists(FilePath) then Exit;
@@ -4073,14 +4117,51 @@ begin
     DstH := Max(1, Round(SrcH * Scale));
   end;
 
+  // Декодирование сразу в уменьшенном виде (JPEG: 1/2, 1/4, 1/8)
+  Src := Frame;
+  if (SrcW >= DstW * 2) and Supports(Frame, IWICBitmapSourceTransform, Xform) then
+  begin
+    TW := DstW;
+    TH := DstH;
+    Fmt := GUID_WICPixelFormat32bppBGRA;
+    if Succeeded(Xform.GetClosestSize(TW, TH)) and
+       Succeeded(Xform.GetClosestPixelFormat(Fmt)) and
+       (TW >= DstW) and (TH >= DstH) and (TW < SrcW) then
+    begin
+      BPP := 0;
+      if IsEqualGUID(Fmt, GUID_WICPixelFormat24bppBGR) then
+        BPP := 3
+      else if IsEqualGUID(Fmt, GUID_WICPixelFormat32bppBGRA) or
+              IsEqualGUID(Fmt, GUID_WICPixelFormat32bppBGR) then
+        BPP := 4;
+
+      if BPP > 0 then
+      begin
+        // Область в координатах УМЕНЬШЕННОГО изображения (nil тут нельзя — var-параметр)
+        Rct.X := 0;
+        Rct.Y := 0;
+        Rct.Width  := TW;
+        Rct.Height := TH;
+
+        XStride := (TW * BPP + 3) and not UINT(3);
+        SetLength(Buf, XStride * TH);
+        if Succeeded(Xform.CopyPixels(Rct, TW, TH, Fmt,
+             WICBitmapTransformRotate0, XStride, Length(Buf), @Buf[0])) and
+           Succeeded(Factory.CreateBitmapFromMemory(TW, TH, Fmt,
+             XStride, Length(Buf), @Buf[0], Mem)) then
+          Src := Mem;
+      end;
+    end;
+  end;
+
   HR := Factory.CreateBitmapScaler(Scaler);
   if Failed(HR) then Exit;
-  HR := Scaler.Initialize(Frame, DstW, DstH, WICBitmapInterpolationModeFant);
+  HR := Scaler.Initialize(Src, DstW, DstH, WICBitmapInterpolationModeFant);
   if Failed(HR) then Exit;
 
   HR := Factory.CreateFormatConverter(Converter);
   if Failed(HR) then Exit;
-  HR := Converter.Initialize(Scaler, GUID_WICPixelFormat32bppBGRA,
+  HR := Converter.Initialize(Scaler, GUID_WICPixelFormat32bppPBGRA,
     WICBitmapDitherTypeNone, nil, 0.0, WICBitmapPaletteTypeCustom);
   if Failed(HR) then Exit;
 
@@ -4092,6 +4173,7 @@ begin
   Bmp := TBitmap.Create;
   try
     Bmp.PixelFormat := pf32bit;
+    Bmp.AlphaFormat := afPremultiplied;
     Bmp.SetSize(DstW, DstH);
     for y := 0 to DstH - 1 do
     begin
@@ -4469,16 +4551,30 @@ var
     end;
   end;
 
+  function ImageModeToFolder(AMode: Integer): string;
+  begin
+    case AMode of
+    1: Result := 'Screenshot - Gameplay';
+    2: Result := 'Screenshot - Game Title';
+    3: Result := 'Box - 3D';
+    4: Result := 'Disc';
+    5: Result := 'Cart - 3D';
+    else
+    Result := 'Box - Front';   // 0 — Boxes
+   end;
+  end;
+
 begin
     Result := '';
   if Platforms = '' then Exit;
 
-  // ── Набор папок по режиму ──
-  case FImageSourceMode of
-    1: PriorityFolders := ['Screenshot - Game Title'];
-    2: PriorityFolders := ['Screenshot - Gameplay'];
-  else
-    PriorityFolders := ['Box - Front', 'Screenshot - Game Title', 'Screenshot - Gameplay'];
+  // ── Набор папок: Primary, затем Secondary (если другая папка) ──
+  SetLength(PriorityFolders, 1);
+  PriorityFolders[0] := ImageModeToFolder(FImageSourceMode);
+  if not SameText(ImageModeToFolder(FImageSourceMode2), PriorityFolders[0]) then
+  begin
+    SetLength(PriorityFolders, 2);
+    PriorityFolders[1] := ImageModeToFolder(FImageSourceMode2);
   end;
 
   if ForcedName <> '' then

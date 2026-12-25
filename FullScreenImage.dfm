@@ -13,15 +13,17 @@ object FullScreenForm: TFullScreenForm
   Font.Style = []
   KeyPreview = True
   WindowState = wsMaximized
+  OnCreate = FormCreate
   OnKeyDown = FormKeyDown
   OnMouseUp = FormMouseUp
   OnMouseWheel = FormMouseWheel
+  OnResize = FormResize
   TextHeight = 15
   object FullScreenImage: TImage
     AlignWithMargins = True
     Left = 50
     Top = 53
-    Width = 540
+    Width = 332
     Height = 347
     Margins.Left = 50
     Margins.Top = 15
@@ -72,7 +74,187 @@ object FullScreenForm: TFullScreenForm
     Font.Name = 'Segoe UI'
     Font.Style = []
     ParentFont = False
-    ExplicitTop = 449
     ExplicitWidth = 4
+  end
+  object InformationBox: TScrollBox
+    Left = 432
+    Top = 38
+    Width = 208
+    Height = 412
+    Margins.Left = 6
+    Margins.Top = 6
+    Margins.Right = 6
+    Margins.Bottom = 6
+    HorzScrollBar.Visible = False
+    VertScrollBar.Smooth = True
+    VertScrollBar.Tracking = True
+    Align = alRight
+    BorderStyle = bsNone
+    DoubleBuffered = True
+    ParentDoubleBuffered = False
+    TabOrder = 0
+    UseWheelForScrolling = True
+    object NoteLabel: TLabel
+      AlignWithMargins = True
+      Left = 14
+      Top = 206
+      Width = 188
+      Height = 42
+      Margins.Left = 14
+      Margins.Top = 6
+      Margins.Right = 6
+      Margins.Bottom = 6
+      Align = alTop
+      AutoSize = False
+      Font.Charset = DEFAULT_CHARSET
+      Font.Color = clWhite
+      Font.Height = -13
+      Font.Name = 'Segoe UI'
+      Font.Style = []
+      ParentFont = False
+      ShowAccelChar = False
+      WordWrap = True
+      OnMouseDown = NoteLabelMouseDown
+      OnMouseMove = NoteLabelMouseMove
+      OnMouseUp = NoteLabelMouseUp
+      ExplicitTop = 209
+      ExplicitWidth = 379
+    end
+    object InfoPanel: TPanel
+      Left = 0
+      Top = 0
+      Width = 208
+      Height = 200
+      Align = alTop
+      BevelOuter = bvNone
+      Color = clBlack
+      ParentBackground = False
+      TabOrder = 0
+      object DeveloperLabel: TLabel
+        AlignWithMargins = True
+        Left = 14
+        Top = 3
+        Width = 191
+        Height = 15
+        Margins.Left = 14
+        Align = alTop
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWhite
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        ShowAccelChar = False
+        WordWrap = True
+        ExplicitWidth = 3
+      end
+      object PublisherLabel: TLabel
+        AlignWithMargins = True
+        Left = 14
+        Top = 24
+        Width = 191
+        Height = 15
+        Margins.Left = 14
+        Align = alTop
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWhite
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        ShowAccelChar = False
+        WordWrap = True
+        ExplicitWidth = 3
+      end
+      object GenreLabel: TLabel
+        AlignWithMargins = True
+        Left = 14
+        Top = 45
+        Width = 191
+        Height = 15
+        Margins.Left = 14
+        Align = alTop
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWhite
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        ShowAccelChar = False
+        WordWrap = True
+        ExplicitWidth = 3
+      end
+      object SeriesLabel: TLabel
+        AlignWithMargins = True
+        Left = 14
+        Top = 66
+        Width = 191
+        Height = 15
+        Margins.Left = 14
+        Align = alTop
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWhite
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        ShowAccelChar = False
+        WordWrap = True
+        ExplicitWidth = 3
+      end
+      object PlatformLabel: TLabel
+        AlignWithMargins = True
+        Left = 14
+        Top = 87
+        Width = 191
+        Height = 15
+        Margins.Left = 14
+        Align = alTop
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWhite
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        ShowAccelChar = False
+        WordWrap = True
+        ExplicitWidth = 3
+      end
+      object ReleaseLabel: TLabel
+        AlignWithMargins = True
+        Left = 14
+        Top = 108
+        Width = 191
+        Height = 15
+        Margins.Left = 14
+        Align = alTop
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWhite
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        ShowAccelChar = False
+        WordWrap = True
+        ExplicitWidth = 3
+      end
+      object PlayModeLabel: TLabel
+        AlignWithMargins = True
+        Left = 14
+        Top = 129
+        Width = 191
+        Height = 15
+        Margins.Left = 14
+        Align = alTop
+        Font.Charset = DEFAULT_CHARSET
+        Font.Color = clWhite
+        Font.Height = -12
+        Font.Name = 'Segoe UI'
+        Font.Style = []
+        ParentFont = False
+        WordWrap = True
+        ExplicitWidth = 3
+      end
+    end
   end
 end

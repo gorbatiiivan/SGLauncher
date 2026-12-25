@@ -7,13 +7,13 @@ uses
   System.IOUtils, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.ComCtrls,
   Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.Imaging.jpeg, Vcl.Imaging.pngimage,
   Vcl.Imaging.GIFImg, ShellAPI, System.ImageList, Vcl.ImgList, Vcl.ToolWin,
-  IniFiles, ShlObj, StrUtils, System.Generics.Collections,Vcl.Themes,
-  System.TypInfo, SyncObjs, Math, Winapi.CommCtrl, System.DateUtils,
+  IniFiles, ShlObj, StrUtils, System.Generics.Collections,Vcl.Themes, Math,
+  System.TypInfo, SyncObjs, Winapi.CommCtrl, System.DateUtils,
   Vcl.ActnPopup, Vcl.PlatformDefaultStyleActnCtrls, Vcl.Menus, Vcl.TabView,
   Vcl.TitleBarCtrls, Vcl.NavView;
 
 const
-  sReleaseDate = '25.11.2026';
+  sReleaseDate = '25.12.2026';
   {$IF Defined(CPUX64)}
   UPDATE_URL = 'https://github.com/gorbatiiivan/SGLauncher/releases/latest/download/SGLauncher.zip';
   {$ELSEIF Defined(CPUX86)}
@@ -22,6 +22,10 @@ const
 
   //Бинарный кэш для игр
   CACHE_VERSION: Word = 4;
+
+  //Шрифт в режиме vsReport
+  ReportFontMin = 6;
+  ReportFontMax = 24;
 
 type
   TGameData = record
@@ -152,11 +156,23 @@ type
     Edit1: TEdit;
     ScrollBox3: TScrollBox;
     ToolBar1: TToolBar;
-    Imagegroup1: TMenuItem;
+    PrimareImageMenuItem: TMenuItem;
     BoxesMenuItem: TMenuItem;
     ScreenshotsMenuItem: TMenuItem;
     N1: TMenuItem;
     GametitleMenuItem: TMenuItem;
+    N3DBoxesMenuItem: TMenuItem;
+    CartsMenuItem: TMenuItem;
+    N3DCartsMenuItem: TMenuItem;
+    SecundaryImageMenuItem: TMenuItem;
+    BoxesMenuItem2: TMenuItem;
+    N3DBoxesMenuItem2: TMenuItem;
+    CartsMenuItem2: TMenuItem;
+    N3DCartsMenuItem2: TMenuItem;
+    GametitleMenuItem2: TMenuItem;
+    ScreenshotsMenuItem2: TMenuItem;
+    TrackBar1: TTrackBar;
+    ViewImagesMenuItem: TMenuItem;
     procedure FormResize(Sender: TObject);
     procedure ListView1Data(Sender: TObject; Item: TListItem);
     procedure ListView1SelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
@@ -221,10 +237,18 @@ type
     procedure ShowImagesMenuItemClick(Sender: TObject);
     procedure ScrollBox3Resize(Sender: TObject);
     procedure BoxesMenuItemClick(Sender: TObject);
+    procedure BoxesMenuItem2Click(Sender: TObject);
+    procedure TrackBar1Change(Sender: TObject);
+    procedure ViewImagesMenuItemClick(Sender: TObject);
+    procedure ListView1MouseMove(Sender: TObject; Shift: TShiftState; X,
+      Y: Integer);
   protected
     NConfig: TMemIniFile;
     FClosing: Boolean;
     FMsgShow: UINT; // Для Mutex
+    FUpdatingTrackBar: Boolean;
+    // Размер шрифта в режиме vsReport
+    FReportFontSize: Integer;
     // XML
     //----------------------
     FGameData: array of TGameData;
@@ -334,6 +358,12 @@ type
     FTileFolderIndex: TObjectDictionary<string, TDictionary<string, string>>; // платформа -> (имя файла в нижнем регистре -> путь); только поток миниатюр
     FShowListImages: Boolean;
     FImageSourceMode: Integer;
+    // Приоритет второй изображения
+    FImageSourceMode2: Integer;
+    // Кнопка <i> на item в ListView
+    FInfoBtn: TSpeedButton;
+    FInfoBtnIndex: Integer;
+    FOldListViewWndProc: TWndMethod;
     //----------------------
     //----CONFIG----
     function GetFConfig: TMemIniFile;
@@ -356,8 +386,13 @@ type
     procedure ApplyLabelFilter(const Category: string; const Value: string);
     procedure LabelFilterMenuItemClick(Sender: TObject);
     // ListView thumbnails
-    procedure ResizeListViewTiles(Delta: Integer);
+    procedure AdjustListViewSize(Delta: Integer);
     function GetListViewUsableWidth: Integer;
+    // Кнопка <i> на item в ListView
+    procedure InfoBtnClick(Sender: TObject);
+    procedure InfoBtnMouseLeave(Sender: TObject);
+    procedure HideInfoBtn;
+    procedure ListViewWndProc(var Msg: TMessage);
     // Переключение на вертикальные вкладки
     procedure SyncNavigationViewFromTabView;
     procedure SyncNavViewSelection;
@@ -451,6 +486,13 @@ if Write = true then
   FConfig.WriteString('SGAllSettings', 'LastFilterCategory', ComboBox1.Items[ComboBox1.ItemIndex]);
   FConfig.WriteInteger('SGAllSettings', 'NavViewWidth', NavigationView1.Width);
   FConfig.WriteInteger('SGAllSettings', 'ImageSourceMode', FImageSourceMode);
+  FConfig.WriteInteger('SGAllSettings', 'ImageSourceMode2', FImageSourceMode2);
+  // Размер шрифта для режима report — сохраняем ВСЕГДА, независимо от текущего вида
+  if FReportFontSize < ReportFontMin then FReportFontSize := ReportFontMin;
+  if FReportFontSize > ReportFontMax then FReportFontSize := ReportFontMax;
+  FConfig.WriteInteger('SGAllSettings', 'ReportFontSize', FReportFontSize);
+  if not FConfig.ValueExists('SGAllSettings', 'WheelThumbnailsScrollPercent') then
+    FConfig.WriteInteger('SGAllSettings', 'WheelThumbnailsScrollPercent', 65);
   FConfig.UpdateFile;
  end else
  begin
@@ -544,6 +586,12 @@ if Write = true then
   FViewAsList         := ViewasListMenuItem.Checked;
   ShowImageonHoverMenuItem.Enabled := ViewasThumbnailsMenuItem.Checked or ViewasListMenuItem.Checked;
   ShowImagesMenuItem.Enabled := ViewasThumbnailsMenuItem.Checked or ViewasListMenuItem.Checked;
+  // ─── ЗАГРУЖАЕМ РАЗМЕР ШРИФТА REPORT ВСЕГДА ───
+  // (даже если стартуем в vsIcon — иначе при переключении на vsReport
+  //  FReportFontSize окажется 0 и SyncTrackBarToCurrentView зажмёт его в ReportFontMin)
+  FReportFontSize := FConfig.ReadInteger('SGAllSettings', 'ReportFontSize', 10);
+  if FReportFontSize < ReportFontMin then FReportFontSize := ReportFontMin;
+  if FReportFontSize > ReportFontMax then FReportFontSize := ReportFontMax;
   if FViewAsList then
   begin
     ListView1.ViewStyle := vsIcon;
@@ -552,7 +600,7 @@ if Write = true then
     FListItemHeightImages.Height := FConfig.ReadInteger('SGAllSettings', 'ListRowHeight', 50);
     ListView1.LargeImages := FListItemHeightImages;
     ListView1.OnAdvancedCustomDrawItem := ListView1AdvancedCustomDrawItem;
-    ResizeListViewTiles(0);
+    AdjustListViewSize(0);
   end
   else if ViewasThumbnailsMenuItem.Checked then
   begin
@@ -561,19 +609,33 @@ if Write = true then
     FListItemHeightImages.Height := MulDiv(FListItemHeightImages.Width, 4, 3);
     ListView1.LargeImages := FListItemHeightImages;
     ListView1.OnAdvancedCustomDrawItem := ListView1AdvancedCustomDrawItem;
+    AdjustListViewSize(0);
   end else
   begin
     ListView1.ViewStyle := vsReport;
     ListView1.OnAdvancedCustomDrawItem := nil;
+    AdjustListViewSize(0);
   end;
   VerticaltabsMenuItem.Checked := FConfig.ReadBool('SGAllSettings', 'VerticalTabs', False);
   ApplyTabsLayout(VerticaltabsMenuItem.Checked);
   // ---- Загрузка режима источника изображений для ListView ----
   FImageSourceMode := FConfig.ReadInteger('SGAllSettings', 'ImageSourceMode', 0);
-  if (FImageSourceMode < 0) or (FImageSourceMode > 2) then FImageSourceMode := 0;
-  BoxesMenuItem.Checked    := (FImageSourceMode = 0);
-  GametitleMenuItem.Checked      := (FImageSourceMode = 1);
-  ScreenshotsMenuItem.Checked    := (FImageSourceMode = 2);
+  if (FImageSourceMode < 0) or (FImageSourceMode > 5) then FImageSourceMode := 0;
+  BoxesMenuItem.Checked       := (FImageSourceMode = 0);
+  ScreenshotsMenuItem.Checked := (FImageSourceMode = 1);
+  GametitleMenuItem.Checked   := (FImageSourceMode = 2);
+  N3DBoxesMenuItem.Checked    := (FImageSourceMode = 3);
+  CartsMenuItem.Checked       := (FImageSourceMode = 4);
+  N3DCartsMenuItem.Checked    := (FImageSourceMode = 5);
+  // ---- Secondary Image ----
+  FImageSourceMode2 := FConfig.ReadInteger('SGAllSettings', 'ImageSourceMode2', 1);
+  if (FImageSourceMode2 < 0) or (FImageSourceMode2 > 5) then FImageSourceMode2 := 1;
+  BoxesMenuItem2.Checked       := (FImageSourceMode2 = 0);
+  ScreenshotsMenuItem2.Checked := (FImageSourceMode2 = 1);
+  GametitleMenuItem2.Checked   := (FImageSourceMode2 = 2);
+  N3DBoxesMenuItem2.Checked    := (FImageSourceMode2 = 3);
+  CartsMenuItem2.Checked       := (FImageSourceMode2 = 4);
+  N3DCartsMenuItem2.Checked    := (FImageSourceMode2 = 5);
  end;
 end;
 
@@ -656,6 +718,11 @@ begin
   CheckUpdater(True, '', '');
   // Страховка: удаляем оставшийся .old от предыдущего обновления
   CleanupOldExeNow;
+
+  // Снимаем хук и обнуляем ссылку на кнопку (сама кнопка освободится вместе с ListView1)
+  if Assigned(FOldListViewWndProc) then
+    ListView1.WindowProc := FOldListViewWndProc;
+    FInfoBtn := nil;
 
   // Останавливаем таймер переключение вкладок
   if Assigned(FTabChangeTimer) then FTabChangeTimer.Enabled := False;
@@ -959,9 +1026,21 @@ begin
   // Убираем мерцание в ListView когда включены стили
   ListView1.ControlStyle := ListView1.ControlStyle + [csOpaque];
 
-  // Коррекции размера плиток при первом запуске
-  if ViewasThumbnailsMenuItem.Checked then
-    ResizeListViewTiles(0);
+  // Кнопка «i» поверх плитки (показывается только при hover в режиме Thumbnails)
+  FInfoBtn := TSpeedButton.Create(ListView1);
+  FInfoBtn.Parent  := ListView1;
+  FInfoBtn.Caption := 'i';
+  FInfoBtn.Hint     := 'View Images...';
+  FInfoBtn.ShowHint := True;
+  FInfoBtn.Flat    := False;
+  FInfoBtn.Font.Style := [fsBold];
+  FInfoBtn.Visible := False;
+  FInfoBtn.OnClick      := InfoBtnClick;
+  FInfoBtn.OnMouseLeave := InfoBtnMouseLeave;
+  FInfoBtnIndex := -1;
+  // Хук для скрытия кнопки при прокрутке
+  FOldListViewWndProc := ListView1.WindowProc;
+  ListView1.WindowProc := ListViewWndProc;
 
   // Делаем ToolBar всегда первым в left
   PinToolBarOnTop;
@@ -971,6 +1050,14 @@ begin
 
   // Проверка обновлений
   CheckUpdater(False, UPDATE_URL, sReleaseDate);
+
+  // Плавная покрутка в ListView, остальное в ListViewWndProc
+  // Двойная буферизация ListView — убирает мерцание при перерисовке.
+  // Логика колеса мыши — в ListViewWndProc.
+  if not ListView1.HandleAllocated then Exit;
+  ListView_SetExtendedListViewStyle(
+    ListView1.Handle,
+    ListView_GetExtendedListViewStyle(ListView1.Handle) or LVS_EX_DOUBLEBUFFER);
 end;
 
 procedure TSGLMainForm.FormKeyDown(Sender: TObject; var Key: Word;
@@ -1019,17 +1106,23 @@ begin
     Exit;
   end;
 
-  //Ctrl + '+' / Ctrl + '-' — размер плиток ListView (только vsIcon)
+  //Ctrl + '+' / Ctrl + '-' — размер элементов ListView
   if (ssCtrl in Shift) and ((Key = VK_OEM_PLUS) or (Key = VK_ADD)) then
    begin
-    ResizeListViewTiles(15);
+    if ListView1.ViewStyle = vsReport then
+      AdjustListViewSize(1)
+    else
+      AdjustListViewSize(2);
     Key := 0;
     Exit;
    end;
 
   if (ssCtrl in Shift) and ((Key = VK_OEM_MINUS) or (Key = VK_SUBTRACT)) then
    begin
-    ResizeListViewTiles(-15);
+    if ListView1.ViewStyle = vsReport then
+      AdjustListViewSize(-1)
+    else
+      AdjustListViewSize(-2);
     Key := 0;
     Exit;
    end;
@@ -1043,9 +1136,10 @@ begin
   if ListView1.ViewStyle = vsReport then
     AutoSizeListViewColumns;
 
-  Edit1.Width := Panel3.Width div 3 - 10;
+  Edit1.Width := Panel3.Width div 3 - 60;
   ComboBox1.Width := Edit1.Width - 10;
   ComboBox2.Width := Edit1.Width - 10;
+  TrackBar1.Width := 145;
 
   ResizeLabelToText(Label1);
   UpdateToolBarWrap(ToolBar1);
@@ -1063,7 +1157,7 @@ begin
 
   if FViewAsList then
   begin
-    ResizeListViewTiles(0);
+    AdjustListViewSize(0);
     Exit;
   end;
 end;
@@ -1078,7 +1172,7 @@ procedure TSGLMainForm.ListView1AdvancedCustomDrawItem(Sender: TCustomListView;
   var DefaultDraw: Boolean);
 const
   HOVER_NOTFOUND_TTL_SEC = 20;
-  RADIUS = 6;
+  RADIUS = 8;
 
   //— Цвет тени под текущий стиль (было 15 строк if-else → 6 строк) —
   function ShadowColor(DefaultColor: TColor): TColor;
@@ -1139,7 +1233,61 @@ const
       Sender.Canvas.Font.Color := Color;
       DrawText(Sender.Canvas.Handle, PChar(Txt), Length(Txt), TR, Flags);
     end;
-end;
+  end;
+
+  //— Подбор префикса строки, который помещается по высоте, с "..."
+  function FitTextWithEllipsis(Canvas: TCanvas; const Txt: string;
+    AWidth, AHeight: Integer): string;
+  const
+    FLAGS = DT_CENTER or DT_WORDBREAK or DT_CALCRECT or DT_NOPREFIX;
+  var
+    Lo, Hi, Mid: Integer;
+    TestStr: string;
+    MeasR: TRect;
+    FullH: Integer;
+  begin
+    if (AWidth <= 0) or (AHeight <= 0) or (Txt = '') then
+      Exit(Txt);
+
+    // Полный текст помещается — возвращаем как есть
+    MeasR := Rect(0, 0, AWidth, 0);
+    DrawText(Canvas.Handle, PChar(Txt), Length(Txt), MeasR, FLAGS);
+    FullH := MeasR.Bottom - MeasR.Top;
+    if FullH <= AHeight then
+      Exit(Txt);
+
+    // Бинарный поиск максимального префикса, который вместе с "..." влезает
+    Lo := 0;
+    Hi := Length(Txt);
+    while Lo < Hi do
+    begin
+      Mid := (Lo + Hi + 1) div 2;
+      TestStr := TrimRight(Copy(Txt, 1, Mid)) + '...';
+      MeasR := Rect(0, 0, AWidth, 0);
+      DrawText(Canvas.Handle, PChar(TestStr), Length(TestStr), MeasR, FLAGS);
+      if (MeasR.Bottom - MeasR.Top) <= AHeight then
+        Lo := Mid
+      else
+        Hi := Mid - 1;
+    end;
+
+    if Lo = 0 then
+      Result := '...'
+    else
+      Result := TrimRight(Copy(Txt, 1, Lo)) + '...';
+  end;
+
+  function BlendColor(Fg, Bg: TColor; Alpha: Integer): TColor;
+  var
+    F, B: Integer;
+  begin
+    F := ColorToRGB(Fg);
+    B := ColorToRGB(Bg);
+    Result := RGB(
+      (GetRValue(F) * Alpha + GetRValue(B) * (255 - Alpha)) div 255,
+      (GetGValue(F) * Alpha + GetGValue(B) * (255 - Alpha)) div 255,
+      (GetBValue(F) * Alpha + GetBValue(B) * (255 - Alpha)) div 255);
+  end;
 
 var
   RealIndex, TextH, OldSize: Integer;
@@ -1150,6 +1298,7 @@ var
   LStyle: TCustomStyleServices;
   TileBmp: TBitmap;
   CachedAt: TDateTime;
+  WinColor, AccentColor: TColor;
 begin
   if Stage <> cdPrePaint then begin DefaultDraw := True; Exit; end;
   DefaultDraw := False;
@@ -1178,33 +1327,38 @@ begin
   LStyle     := StyleServices;
 
   // === Цвета ===
-  if IsSelected then
+  WinColor    := LStyle.GetSystemColor(clWindow);
+  AccentColor := LStyle.GetSystemColor(clHighlight);
+  TextColor   := LStyle.GetSystemColor(clWindowText);
+  PlatColor   := LStyle.GetSystemColor(clGrayText);
+
+  if IsSelected and IsHot then
   begin
-    BgColor     := LStyle.GetSystemColor(clHighlight);
-    BorderColor := LStyle.GetSystemColor(clHighlight);
-    TextColor   := LStyle.GetSystemColor(clHighlightText);
-    PlatColor   := LStyle.GetSystemColor(clHighlightText);
+    BgColor     := BlendColor(AccentColor, WinColor, 80);
+    BorderColor := BlendColor(AccentColor, WinColor, 130);
+  end
+  else if IsSelected then
+  begin
+    BgColor := BlendColor(AccentColor, WinColor, 60);
+    if IsFocused then
+      BorderColor := BlendColor(AccentColor, WinColor, 160)
+    else
+      BorderColor := BlendColor(AccentColor, WinColor, 90);
   end
   else if IsHot then
   begin
-    BgColor     := LStyle.GetSystemColor(clBtnFace);
-    BorderColor := LStyle.GetSystemColor(clBtnShadow);
-    TextColor   := LStyle.GetSystemColor(clWindowText);
-    PlatColor   := LStyle.GetSystemColor(clGrayText);
+    BgColor     := BlendColor(AccentColor, WinColor, 26);
+    BorderColor := BlendColor(AccentColor, WinColor, 48);
   end
   else
   begin
-    BgColor     := LStyle.GetSystemColor(clWindow);
-    BorderColor := LStyle.GetSystemColor(clBtnFace);
-    TextColor   := LStyle.GetSystemColor(clWindowText);
-    PlatColor   := LStyle.GetSystemColor(clGrayText);
+    BgColor     := WinColor;
+    BorderColor := WinColor;
   end;
 
   // === Фон + рамка (явно bsSolid — иначе RoundRect не зальётся после DrawText) ===
   BorderR := R;
   InflateRect(BorderR, -2, -2);
-  if FViewAsList and IsHot then
-    InflateRect(BorderR, -2, -2);
 
   Sender.Canvas.Brush.Style := bsSolid;
   Sender.Canvas.Brush.Color := BgColor;
@@ -1212,15 +1366,6 @@ begin
   Sender.Canvas.Pen.Width   := 1;
   Sender.Canvas.RoundRect(BorderR.Left, BorderR.Top,
                           BorderR.Right, BorderR.Bottom, RADIUS, RADIUS);
-
-  if IsFocused and IsSelected then
-  begin
-    InflateRect(BorderR, 1, 1);
-    Sender.Canvas.Brush.Style := bsClear;
-    Sender.Canvas.RoundRect(BorderR.Left, BorderR.Top,
-                            BorderR.Right, BorderR.Bottom, RADIUS + 1, RADIUS + 1);
-    Sender.Canvas.Brush.Style := bsSolid;
-  end;
 
   // === Определяем, будет ли нарисовано hover-превью ===
   GameID := '';
@@ -1282,8 +1427,22 @@ begin
   // =====================================================
   // РЕЖИМ СПИСКА
   // =====================================================
-  if FViewAsList then
+    if FViewAsList then
   begin
+    // === Шрифты — как в режиме плиток (единые явные размеры) ===
+    Sender.Canvas.Font.Assign(ListView1.Font);
+
+    // Размер названия (тот же, что в плитках)
+    Sender.Canvas.Font.Size := 10;
+    var NameH := Sender.Canvas.TextHeight('Wg');
+
+    // Размер платформы (тот же, что в плитках)
+    Sender.Canvas.Font.Size := 8;
+    var PlatH := Sender.Canvas.TextHeight('Wg');
+
+    // Возвращаем базовый шрифт
+    Sender.Canvas.Font.Assign(ListView1.Font);
+
     var RowH := BorderR.Bottom - BorderR.Top;
     var IconH := Max(1, RowH - 2);
     var IconW := Max(1, MulDiv(IconH, 4, 3));
@@ -1311,100 +1470,202 @@ begin
     TxtR.Right := BorderR.Right - 2;
     InflateRect(TxtR, 0, -2);
 
-    // 1) Высоты строк: название (обычный шрифт) и платформа (уменьшенный)
-    var NameH := Sender.Canvas.TextHeight('Wg');
-    OldSize := Sender.Canvas.Font.Size;
-    try
-      Sender.Canvas.Font.Size := Max(7, ListView1.Font.Size - 2);
-      var PlatH := Sender.Canvas.TextHeight('Wg');
-      Sender.Canvas.Font.Size := OldSize;
+    // Блок «название + платформа» центрируем по вертикали
+    var BlockH := NameH;
+    if PlatStr <> '' then Inc(BlockH, PlatH + 2);
+    var BlockTop := TxtR.Top + ((TxtR.Bottom - TxtR.Top) - BlockH) div 2;
 
-      // 2) Блок «название + платформа» центрируем по вертикали
-      var BlockH := NameH;
-      if PlatStr <> '' then Inc(BlockH, PlatH + 2);
-      var BlockTop := TxtR.Top + ((TxtR.Bottom - TxtR.Top) - BlockH) div 2;
+    // Название — тем же размером, что в плитках
+    var CapR := TxtR;
+    CapR.Top    := BlockTop;
+    CapR.Bottom := BlockTop + NameH;
 
-      // 3) Название
-      var CapR := TxtR;
-      CapR.Top    := BlockTop;
-      CapR.Bottom := BlockTop + NameH;
+    Sender.Canvas.Font.Assign(ListView1.Font);
+    Sender.Canvas.Font.Size := 10;
+    DrawTxt(NameStr, CapR,
+      DT_LEFT or DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS,
+      TextColor, False);
 
-      DrawTxt(NameStr, CapR,
-        DT_LEFT or DT_SINGLELINE or DT_NOPREFIX or DT_END_ELLIPSIS,
-        TextColor, False);
+    // Платформа под названием — тем же размером, что в плитках
+    if PlatStr <> '' then
+    begin
+      var PlatR2 := TxtR;
+      PlatR2.Top    := CapR.Bottom + 2;
+      PlatR2.Bottom := PlatR2.Top + PlatH;
 
-      // 4) Платформа под названием
-      if PlatStr <> '' then
-      begin
-        var PlatR2 := TxtR;
-        PlatR2.Top    := CapR.Bottom + 2;
-        PlatR2.Bottom := PlatR2.Top + PlatH;
-
-        Sender.Canvas.Font.Size := Max(7, ListView1.Font.Size - 2);
-        DrawTxt(PlatStr, PlatR2,
-          DT_LEFT or DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX,
-          PlatColor, False);
-      end;
-    finally
-      Sender.Canvas.Font.Size := OldSize;
+      Sender.Canvas.Font.Assign(ListView1.Font);
+      Sender.Canvas.Font.Size := 8;
+      DrawTxt(PlatStr, PlatR2,
+        DT_LEFT or DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX,
+        PlatColor, False);
     end;
+
+    Sender.Canvas.Font.Assign(ListView1.Font);
     Exit;
   end;
 
   // =====================================================
   // РЕЖИМ ПЛИТОК
   // =====================================================
-  var UseShadow := False;
+  Sender.Canvas.Font.Assign(ListView1.Font);
 
-  if Assigned(TileBmp) then
-  begin
-    DrawImageContain(ImgR, TileBmp);
-    UseShadow := True;
-  end;
+  Sender.Canvas.Font.Size := 10;
+  var NameLineH := Sender.Canvas.TextHeight('Wg');
 
-  if WillDrawHover then
-  begin
-    DrawImageContain(ImgR, FHoverBitmap);
-    UseShadow := True;
-  end;
+  Sender.Canvas.Font.Size := 8;
+  var PlatLineH := Sender.Canvas.TextHeight('Wg');
 
-  // === Название по центру с переносом ===
-  TextR := BorderR;
-  InflateRect(TextR, -6, -4);
-  TextR.Bottom := TextR.Bottom - 18;
+  try
+    // Будем ли мы вообще рисовать картинку в этой плитке?
+    // Если нет ни тайла, ни hover — отдаём всю площадь под текст.
+    var HasImage := WillDrawHover or (FShowListImages and Assigned(TileBmp));
 
-  CalcR := TextR;
-  DrawText(Sender.Canvas.Handle, PChar(NameStr), Length(NameStr), CalcR,
-    DT_CENTER or DT_WORDBREAK or DT_CALCRECT or DT_NOPREFIX or DT_END_ELLIPSIS);
-  TextH := CalcR.Bottom - CalcR.Top;
+    if HasImage then
+    begin
+      // ================================================================
+      // ОБЫЧНЫЙ РЕЖИМ: картинка сверху, текст в нижней полосе
+      // ================================================================
+      var TextBandH := NameLineH * 2 + 4;
+      if PlatStr <> '' then
+        Inc(TextBandH, PlatLineH + 2);
 
-  if UseShadow or (IsHot and FShowImageOnHover) then
-  begin
-    TextR.Top    := BorderR.Top + 4;
-    TextR.Bottom := TextR.Top + TextH;
-  end
-  else if TextH < (TextR.Bottom - TextR.Top) then
-    TextR.Top := TextR.Top + ((TextR.Bottom - TextR.Top) - TextH) div 2;
+      var MinBand := PlatLineH + NameLineH + 8;
+      var MaxBand := Max(MinBand, (BorderR.Bottom - BorderR.Top) * 2 div 5);
+      if TextBandH > MaxBand then TextBandH := MaxBand;
+      if TextBandH < MinBand then TextBandH := MinBand;
 
-  DrawTxt(NameStr, TextR,
-    DT_CENTER or DT_WORDBREAK or DT_NOPREFIX or DT_END_ELLIPSIS,
-    TextColor, UseShadow);
+      // --- Область картинки ---
+      ImgR := BorderR;
+      InflateRect(ImgR, -2, -2);
+      ImgR.Bottom := ImgR.Bottom - TextBandH;
+      if ImgR.Bottom < ImgR.Top + 8 then
+        ImgR.Bottom := ImgR.Top + 8;
 
-  // === Платформа снизу слева ===
-  if PlatStr <> '' then
-  begin
-    var PlatR2 := BorderR;
-    PlatR2.Top := PlatR2.Bottom - 20;
-    InflateRect(PlatR2, -6, -1);
-    OldSize := Sender.Canvas.Font.Size;
-    try
-      Sender.Canvas.Font.Size := Max(7, ListView1.Font.Size - 2);
-      DrawTxt(PlatStr, PlatR2,
-        DT_LEFT or DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX,
-        TextColor, UseShadow);  // здесь оригинал тоже использует TextColor
-    finally
-      Sender.Canvas.Font.Size := OldSize;
+      if WillDrawHover then
+        DrawImageContain(ImgR, FHoverBitmap)
+      else if Assigned(TileBmp) then
+        DrawImageContain(ImgR, TileBmp);
+
+      // --- Область текста (низ) ---
+      TextR := BorderR;
+      InflateRect(TextR, -4, -2);
+      TextR.Top := ImgR.Bottom + 2;
+
+      if TextR.Bottom > TextR.Top + 2 then
+      begin
+        var AvailW := TextR.Right - TextR.Left;
+        var AvailH := TextR.Bottom - TextR.Top;
+
+        // 1. Место под название = полоса минус строка платформы
+        var NameMaxH := AvailH;
+        if PlatStr <> '' then
+          NameMaxH := AvailH - PlatLineH - 2;
+
+        // 2. Подбираем название под доступную ширину/высоту
+        Sender.Canvas.Font.Assign(ListView1.Font);
+        Sender.Canvas.Font.Size := 10;
+        var FitName := FitTextWithEllipsis(Sender.Canvas, NameStr, AvailW, NameMaxH);
+
+        // 3. Реальная высота названия
+        CalcR := Rect(0, 0, AvailW, 0);
+        DrawText(Sender.Canvas.Handle, PChar(FitName), Length(FitName), CalcR,
+          DT_CENTER or DT_WORDBREAK or DT_CALCRECT or DT_NOPREFIX);
+        var FitNameH := CalcR.Bottom - CalcR.Top;
+
+        // 4. Общая высота блока и его верх (центр по вертикали)
+        var TotalH := FitNameH;
+        if PlatStr <> '' then
+          Inc(TotalH, PlatLineH + 2);
+
+        var BlockTop := TextR.Top + ((AvailH - TotalH) div 2);
+        if BlockTop < TextR.Top then
+          BlockTop := TextR.Top;
+
+        // 5. Название
+        var NameRect := Rect(TextR.Left, BlockTop,
+                             TextR.Right, BlockTop + FitNameH);
+        DrawTxt(FitName, NameRect,
+          DT_CENTER or DT_WORDBREAK or DT_NOPREFIX,
+          TextColor, False);
+
+        // 6. Платформа под названием
+        if PlatStr <> '' then
+        begin
+          var PlatR2 := Rect(TextR.Left,
+                             BlockTop + FitNameH + 2,
+                             TextR.Right,
+                             BlockTop + FitNameH + 2 + PlatLineH);
+
+          Sender.Canvas.Font.Assign(ListView1.Font);
+          Sender.Canvas.Font.Size := 8;
+          DrawTxt(PlatStr, PlatR2,
+            DT_CENTER or DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX,
+            PlatColor, False);
+       end;
+      end;
+    end
+    else
+    begin
+      // ================================================================
+      // БЕЗ КАРТИНКИ: текст на всю плитку, центрирован по вертикали и горизонтали
+      // ================================================================
+      TextR := BorderR;
+      InflateRect(TextR, -6, -4);   // чуть больше отступ по горизонтали
+
+      var AvailW := TextR.Right - TextR.Left;
+      var AvailH := TextR.Bottom - TextR.Top;
+
+      // Место под название = вся высота минус платформа (если есть)
+      var NameMaxH := AvailH;
+      if PlatStr <> '' then
+        NameMaxH := AvailH - PlatLineH - 2;
+
+      // Подбираем название с "..." под доступную высоту/ширину
+      Sender.Canvas.Font.Assign(ListView1.Font);
+      Sender.Canvas.Font.Size := 10;
+
+      var FitName := FitTextWithEllipsis(Sender.Canvas, NameStr, AvailW, NameMaxH);
+
+      // Измеряем реальную высоту итоговой строки
+      CalcR := Rect(0, 0, AvailW, 0);
+      DrawText(Sender.Canvas.Handle, PChar(FitName), Length(FitName), CalcR,
+        DT_CENTER or DT_WORDBREAK or DT_CALCRECT or DT_NOPREFIX);
+      var FitNameH := CalcR.Bottom - CalcR.Top;
+
+      // Общая высота блока «название + платформа»
+      var TotalH := FitNameH;
+      if PlatStr <> '' then
+        Inc(TotalH, PlatLineH + 2);
+
+      // Центрируем весь блок по вертикали
+      var BlockTop := TextR.Top + ((AvailH - TotalH) div 2);
+      if BlockTop < TextR.Top then
+        BlockTop := TextR.Top;
+
+      // --- Название ---
+      var NameRect := Rect(TextR.Left, BlockTop,
+                           TextR.Right, BlockTop + FitNameH);
+      DrawTxt(FitName, NameRect,
+        DT_CENTER or DT_WORDBREAK or DT_NOPREFIX,
+        TextColor, False);
+
+      // --- Платформа (под названием) ---
+      if PlatStr <> '' then
+      begin
+        var PlatR2 := Rect(TextR.Left,
+                           BlockTop + FitNameH + 2,
+                           TextR.Right,
+                           BlockTop + FitNameH + 2 + PlatLineH);
+
+        Sender.Canvas.Font.Assign(ListView1.Font);
+        Sender.Canvas.Font.Size := 8;
+        DrawTxt(PlatStr, PlatR2,
+          DT_CENTER or DT_SINGLELINE or DT_VCENTER or DT_END_ELLIPSIS or DT_NOPREFIX,
+          PlatColor, False);
+      end;
     end;
+  finally
+    Sender.Canvas.Font.Assign(ListView1.Font);
   end;
 end;
 
@@ -1524,6 +1785,12 @@ end;
 
 procedure TSGLMainForm.ListView1MouseLeave(Sender: TObject);
 begin
+  // Курсор ушёл на кнопку «i» — это не выход из ListView
+  if Assigned(FInfoBtn) and FInfoBtn.Visible and
+     PtInRect(FInfoBtn.BoundsRect, ListView1.ScreenToClient(Mouse.CursorPos)) then
+    Exit;
+  HideInfoBtn;
+
   // Полностью сбрасываем только когда курсор реально ушёл из ListView
   FHoverDwellTimer.Enabled := False;
   FHoverDwellID    := '';
@@ -1543,6 +1810,38 @@ begin
    FHoverBitmap.SetSize(0, 0);
 end;
 
+procedure TSGLMainForm.ListView1MouseMove(Sender: TObject; Shift: TShiftState;
+  X, Y: Integer);
+const
+  BTN_SIZE = 22;
+  MARGIN   = 6;
+var
+  Item: TListItem;
+  R: TRect;
+begin
+  // 1. Только плитки (не список и не Report)
+  if (ListView1.ViewStyle <> vsIcon) or FViewAsList then
+  begin
+    HideInfoBtn;
+    Exit;
+  end;
+
+  // 2. Плитка под курсором
+  Item := ListView1.GetItemAt(X, Y);
+  if (Item = nil) or (Item.Index >= Length(FFilteredIndices)) then
+  begin
+    HideInfoBtn;
+    Exit;
+  end;
+
+  // 3. Правый нижний угол плитки (BorderR в отрисовке = DisplayRect − 2px)
+  R := Item.DisplayRect(drBounds);
+  FInfoBtn.SetBounds(R.Right - 2 - MARGIN - BTN_SIZE,
+                     R.Top + 2 + MARGIN, BTN_SIZE, BTN_SIZE);
+  FInfoBtnIndex := Item.Index;
+  FInfoBtn.Visible := True;
+end;
+
 procedure TSGLMainForm.ListView1SelectItem(Sender: TObject; Item: TListItem; Selected: Boolean);
 begin
  if FClosing then Exit;
@@ -1557,8 +1856,39 @@ begin
   FSelectionTimer.Enabled := True;
 end;
 
-// ListView thumbnails
-procedure TSGLMainForm.ResizeListViewTiles(Delta: Integer);
+procedure SyncTileTrackBar(Value, MaxValue: Integer);
+var
+  MinValue: Integer;
+begin
+ with SGLMainForm do
+ begin
+  FUpdatingTrackBar := True;
+  try
+    // 1) Min зависит от режима, Max приходит снаружи
+    if FViewAsList then MinValue := 30   // = ListMinH
+    else                MinValue := 60;  // = MinW
+
+    // 2) Min/Max по отдельности; порядок выбираем так, чтобы не было Min > Max
+    if MinValue > TrackBar1.Max then
+    begin
+      TrackBar1.Max := MaxValue;
+      TrackBar1.Min := MinValue;
+    end
+    else
+    begin
+      TrackBar1.Min := MinValue;
+      TrackBar1.Max := MaxValue;
+    end;
+
+    // 3) Position последним — уже в актуальном диапазоне
+    TrackBar1.Position := Value;
+  finally
+    FUpdatingTrackBar := False;
+  end;
+ end;
+end;
+
+procedure TSGLMainForm.AdjustListViewSize(Delta: Integer);
 const
   MinW      = 60;
   AspectNum = 4;
@@ -1569,24 +1899,59 @@ const
   ListMaxH  = 200;
 var
   NewW, NewH, MaxW, MaxW_W, MaxW_H, UsableW: Integer;
+  NewFontSize: Integer;
 begin
-  if not Assigned(FListItemHeightImages) then Exit;
+  HideInfoBtn;  // размер плиток меняется — кнопка снова появится при движении мыши
+  // ═══════════════════════════════════════════════════════════════
+  // РЕЖИМ ОТЧЁТА: меняем размер шрифта
+  // ═══════════════════════════════════════════════════════════════
+  if ListView1.ViewStyle = vsReport then
+  begin
+    NewFontSize := FReportFontSize + Delta;
+    if NewFontSize < ReportFontMin then NewFontSize := ReportFontMin;
+    if NewFontSize > ReportFontMax then NewFontSize := ReportFontMax;
+
+    if NewFontSize <> FReportFontSize then
+    begin
+      FReportFontSize := NewFontSize;
+      FConfig.WriteInteger('SGAllSettings', 'ReportFontSize', FReportFontSize);
+      FConfig.UpdateFile;
+    end;
+
+    // Восстанавливаем на случай, если стиль сбросил Font.Size
+    ListView1.Font.Size := FReportFontSize;
+
+    FUpdatingTrackBar := True;
+    try
+      if TrackBar1.Max < ReportFontMax then TrackBar1.Max := ReportFontMax;
+      TrackBar1.Min := ReportFontMin;
+      TrackBar1.Max := ReportFontMax;
+      TrackBar1.Position := FReportFontSize;
+    finally
+      FUpdatingTrackBar := False;
+    end;
+
+    AutoSizeListViewColumns;
+    ListView1.Invalidate;
+    Exit;
+  end;
+
+  // ═══════════════════════════════════════════════════════════════
+  // ПЛИТКИ / EXTENDED LIST: старый код ResizeListViewTiles
+  // ═══════════════════════════════════════════════════════════════
   if ListView1.ViewStyle <> vsIcon then Exit;
+  if not Assigned(FListItemHeightImages) then Exit;
 
   UsableW := GetListViewUsableWidth;
 
   // === View as List ===
   if FViewAsList then
   begin
-    // 1) Ctrl+/Ctrl- меняют ВЫСОТУ строки (иконка считается от неё в draw)
     NewH := FListItemHeightImages.Height + Delta;
     if NewH < ListMinH then NewH := ListMinH;
     if NewH > ListMaxH then NewH := ListMaxH;
     NewW := FListItemHeightImages.Width;
 
-    // 2) Пересоздаём ImageList только если высота реально изменилась
-    //    (после смены стиля 'Windows' ListView сбрасывает LVM_SETICONSPACING,
-    //    поэтому rebind и spacing делаем всегда)
     ListView1.LargeImages := nil;
     if FListItemHeightImages.Height <> NewH then
     begin
@@ -1594,18 +1959,14 @@ begin
       FListItemHeightImages := TImageList.Create(Self);
       FListItemHeightImages.Width  := NewW;
       FListItemHeightImages.Height := NewH;
-
-      // 3) Старые битмапы малого разрешения — сбрасываем, перегрузятся под новый размер
       ClearTileCache;
-
       FConfig.WriteInteger('SGAllSettings', 'ListRowHeight', NewH);
       FConfig.UpdateFile;
     end;
     ListView1.LargeImages := FListItemHeightImages;
+    SyncTileTrackBar(NewH, ListMaxH);
 
-    // 4) Ширина строки — на весь список, высота — по новой высоте
-    ListView1.Perform(LVM_SETICONSPACING, 0,
-      MAKELPARAM(UsableW, NewH + 25));
+    ListView1.Perform(LVM_SETICONSPACING, 0, MAKELPARAM(UsableW, NewH + 25));
     ListView1.Invalidate;
     Exit;
   end;
@@ -1615,31 +1976,26 @@ begin
 
   MaxW_W := UsableW - 20;
   if MaxW_W < MinW then MaxW_W := MinW;
-
   MaxW_H := Round((ListView1.ClientHeight - 20) * AspectDen / AspectNum);
   if MaxW_H < MinW then MaxW_H := MinW;
-
   MaxW := Min(MaxW_W, MaxW_H);
 
   NewW := FListItemHeightImages.Width + Delta;
   if NewW < MinW then NewW := MinW;
   if NewW > MaxW then NewW := MaxW;
+  SyncTileTrackBar(NewW, MaxW);
   if NewW = FListItemHeightImages.Width then Exit;
 
   NewH := MulDiv(NewW, AspectNum, AspectDen);
-
   ListView1.LargeImages := nil;
   FreeAndNil(FListItemHeightImages);
   FListItemHeightImages := TImageList.Create(Self);
   FListItemHeightImages.Width  := NewW;
   FListItemHeightImages.Height := NewH;
   ListView1.LargeImages := FListItemHeightImages;
-
   ListView1.Perform(LVM_SETICONSPACING, 0, MAKELPARAM(-1, -1));
   ListView1.Invalidate;
-  // меняем размер изображении
   ClearTileCache;
-
   FConfig.WriteInteger('SGAllSettings', 'TileWidth',  NewW);
   FConfig.WriteInteger('SGAllSettings', 'TileHeight', NewH);
   FConfig.UpdateFile;
@@ -1660,6 +2016,111 @@ begin
 
   if Result < 100 then
     Result := 100;
+end;
+
+//----Кнопка <i> на item в ListView----
+procedure TSGLMainForm.HideInfoBtn;
+begin
+  if Assigned(FInfoBtn) then FInfoBtn.Visible := False;
+  FInfoBtnIndex := -1;
+end;
+
+procedure TSGLMainForm.InfoBtnClick(Sender: TObject);
+var
+  Idx: Integer;
+begin
+  if FInfoBtnIndex < 0 then Exit;
+  Idx := FInfoBtnIndex;
+
+  // 1. Выбираем плитку и сразу запускаем загрузку (без ожидания таймера 80 мс)
+  if (ListView1.ItemIndex <> Idx) or FSelectionTimer.Enabled then
+  begin
+    ListView1.ItemIndex := Idx;
+    FSelectionTimer.Enabled := False;
+    FPendingItemIndex := -1;
+    ShowGameByIndex(Idx);
+
+    // 2. Картинку прошлой игры не показываем — новую подставит поток загрузки
+    FullScreenForm.FullScreenImage.Picture := nil;
+  end
+  else if Assigned(ScreenShotImage.Picture.Graphic) then
+    // 2. Плитка уже выбрана и картинка загружена — берём её сразу
+    FullScreenForm.FullScreenImage.Picture.Assign(ScreenShotImage.Picture)
+  else
+    FullScreenForm.FullScreenImage.Picture := nil;
+
+  // 3. Открываем fullscreen сразу
+  FullScreenForm.InformationBox.Visible := True;
+  FullScreenForm.Show;
+  UpdateFullScreenInfo;
+end;
+
+procedure TSGLMainForm.InfoBtnMouseLeave(Sender: TObject);
+begin
+  // Курсор ушёл с кнопки за пределы ListView — сбрасываем как обычный MouseLeave
+  if not PtInRect(ListView1.ClientRect,
+                  ListView1.ScreenToClient(Mouse.CursorPos)) then
+    ListView1MouseLeave(ListView1);
+end;
+
+procedure TSGLMainForm.ListViewWndProc(var Msg: TMessage);
+var
+  Delta, Step, ScrollPixels: Integer;
+begin
+  if (Msg.Msg = WM_MOUSEWHEEL) and not (csDestroying in ComponentState) then
+  begin
+    HideInfoBtn;
+
+    // В режиме Report оставляем стандартную прокрутку Windows
+    if ListView1.ViewStyle = vsReport then
+    begin
+      FOldListViewWndProc(Msg);
+      Exit;
+    end;
+
+    // Только для Thumbnails / List
+    Delta := SmallInt(HiWord(Msg.WParam));
+
+    if FViewAsList then
+      Step := Max(1, FListItemHeightImages.Height)
+    else
+    begin
+      // Скорость прокрутки плиток: процент от высоты тайла (по умолчанию 65).
+      // Меняется только через Ini: [SGAllSettings] WheelThumbnailsScrollPercent=65
+      var ScrollPercent := FConfig.ReadInteger('SGAllSettings', 'WheelThumbnailsScrollPercent', 65);
+      if ScrollPercent < 10 then ScrollPercent := 10;
+      if ScrollPercent > 200 then ScrollPercent := 200;
+      Step := Max(40, MulDiv(FListItemHeightImages.Height, ScrollPercent, 100));
+    end;
+
+    // ─── КЛЮЧЕВОЙ ФИКС ────────────────────────────────────────────
+    // Масштабируем прокрутку по дельте колеса.
+    // WHEEL_DELTA = 120 — один стандартный щелчок.
+    // Windows объединяет быстрые события колеса в одно, суммируя
+    // Delta. Без масштабирования такое объединённое сообщение
+    // прокручивает Step вместо N*Step → «медленный скролл» на слабых ПК.
+    ScrollPixels := MulDiv(Step, Delta, WHEEL_DELTA);
+
+    // Точные тачпады иногда присылают дробные дельты (30, 45…).
+    // Чтобы не терять движение, минимально сдвигаем на 1 px.
+    if ScrollPixels = 0 then
+    begin
+      if Delta > 0 then ScrollPixels := 1
+      else if Delta < 0 then ScrollPixels := -1;
+    end;
+
+    // Знак: Delta > 0 (колесо от себя) → скролл вверх → отрицательное
+    // значение для LVM_SCROLL. MulDiv уже даёт нужный знак.
+    ListView1.Scroll(0, -ScrollPixels);
+
+    Msg.Result := 1;
+    Exit;
+  end;
+
+  if (Msg.Msg = WM_VSCROLL) and not (csDestroying in ComponentState) then
+    HideInfoBtn;
+
+  FOldListViewWndProc(Msg);
 end;
 
 //----OTHER COMPONENTS----
@@ -1733,7 +2194,7 @@ begin
     begin
       if FClosing then Exit;
       FormResize(Self);
-      ResizeListViewTiles(0);
+      AdjustListViewSize(0);
       ApplyTransparentBackgroundToInfoPanel;
 
       // Системный стиль 'Windows' сбрасывает icon spacing позже остальных —
@@ -1743,7 +2204,7 @@ begin
           procedure
           begin
             if FClosing then Exit;
-            ResizeListViewTiles(0);
+             AdjustListViewSize(0);
           end);
     end);
 end;
@@ -1828,6 +2289,24 @@ begin
   Button.Canvas.LineTo(R.Right - 20, R.Top + 16);
 end;
 
+procedure TSGLMainForm.TrackBar1Change(Sender: TObject);
+var
+  Cur: Integer;
+begin
+  if FUpdatingTrackBar then Exit;
+
+  if ListView1.ViewStyle = vsReport then
+    Cur := FReportFontSize
+  else if not Assigned(FListItemHeightImages) then
+    Exit
+  else if FViewAsList then
+    Cur := FListItemHeightImages.Height
+  else
+    Cur := FListItemHeightImages.Width;
+
+  AdjustListViewSize(TrackBar1.Position - Cur);
+end;
+
 procedure TSGLMainForm.TrayIconClick(Sender: TObject);
 begin
 // Проверяем, что форма ещё не уничтожается
@@ -1895,20 +2374,11 @@ begin
 end;
 
 procedure TSGLMainForm.ScreenShotImageClick(Sender: TObject);
-var
-  Bmp: TBitmap;
 begin
-  if ListView1.ItemIndex = -1 then Exit;
-  if ScreenShotImage.Picture.Graphic = nil then Exit;
-  if ScreenShotImage.Picture.Graphic.Empty then Exit;
-
-  with FullScreenForm do
-    begin
-      Label1.Caption := FGameData[FFilteredIndices[ListView1.ItemIndex]].GameName;
-      Label2.Caption := GetImageInfoText;
-      FullScreenForm.FullScreenImage.Picture.Assign(ScreenShotImage.Picture);
-      Show;
-    end;
+  FullScreenForm.InformationBox.Visible := False;
+  FullScreenForm.Show;
+  UpdateFullScreenInfo;
+  FullScreenForm.FullScreenImage.Picture.Assign(ScreenShotImage.Picture);
 end;
 
 procedure TSGLMainForm.ScrollBox3Resize(Sender: TObject);
@@ -2087,22 +2557,58 @@ procedure TSGLMainForm.BoxesMenuItemClick(Sender: TObject);
 var
   NewMode: Integer;
 begin
-  if Sender = GametitleMenuItem then
-    NewMode := 1
-  else if Sender = ScreenshotsMenuItem then
-    NewMode := 2
+  if      Sender = BoxesMenuItem       then NewMode := 0
+  else if Sender = ScreenshotsMenuItem then NewMode := 1
+  else if Sender = GametitleMenuItem   then NewMode := 2
+  else if Sender = N3DBoxesMenuItem    then NewMode := 3
+  else if Sender = CartsMenuItem       then NewMode := 4
+  else if Sender = N3DCartsMenuItem    then NewMode := 5
   else
-    NewMode := 0;
+    Exit;
 
   if FImageSourceMode = NewMode then Exit;
 
   FImageSourceMode := NewMode;
 
   BoxesMenuItem.Checked       := (NewMode = 0);
-  GametitleMenuItem.Checked   := (NewMode = 1);
-  ScreenshotsMenuItem.Checked := (NewMode = 2);
+  ScreenshotsMenuItem.Checked := (NewMode = 1);
+  GametitleMenuItem.Checked   := (NewMode = 2);
+  N3DBoxesMenuItem.Checked    := (NewMode = 3);
+  CartsMenuItem.Checked       := (NewMode = 4);
+  N3DCartsMenuItem.Checked    := (NewMode = 5);
 
   FConfig.WriteInteger('SGAllSettings', 'ImageSourceMode', FImageSourceMode);
+  FConfig.UpdateFile;
+
+  ClearTileCache;
+  ListView1.Invalidate;
+end;
+
+procedure TSGLMainForm.BoxesMenuItem2Click(Sender: TObject);
+var
+  NewMode: Integer;
+begin
+  if      Sender = BoxesMenuItem2       then NewMode := 0
+  else if Sender = ScreenshotsMenuItem2 then NewMode := 1
+  else if Sender = GametitleMenuItem2   then NewMode := 2
+  else if Sender = N3DBoxesMenuItem2    then NewMode := 3
+  else if Sender = CartsMenuItem2       then NewMode := 4
+  else if Sender = N3DCartsMenuItem2    then NewMode := 5
+  else
+    Exit;
+
+  if FImageSourceMode2 = NewMode then Exit;
+
+  FImageSourceMode2 := NewMode;
+
+  BoxesMenuItem2.Checked       := (NewMode = 0);
+  ScreenshotsMenuItem2.Checked := (NewMode = 1);
+  GametitleMenuItem2.Checked   := (NewMode = 2);
+  N3DBoxesMenuItem2.Checked    := (NewMode = 3);
+  CartsMenuItem2.Checked       := (NewMode = 4);
+  N3DCartsMenuItem2.Checked    := (NewMode = 5);
+
+  FConfig.WriteInteger('SGAllSettings', 'ImageSourceMode2', FImageSourceMode2);
   FConfig.UpdateFile;
 
   ClearTileCache;
@@ -2707,9 +3213,10 @@ begin
   FConfig.UpdateFile;
 
   // Нужно чтобы PlatformBtn имел правельную длину
-  Edit1.Width := Panel3.Width div 3 - 10;
+  Edit1.Width := Panel3.Width div 3 - 60;
   ComboBox1.Width := Edit1.Width - 10;
   ComboBox2.Width := Edit1.Width - 10;
+  TrackBar1.Width := 145;
 end;
 
 //----MENUEXTRAS----
@@ -2807,6 +3314,7 @@ with Sender as TMenuItem do
     // 3) Привязываем
     ListView1.LargeImages := FListItemHeightImages;
     ListView1.OnAdvancedCustomDrawItem := ListView1AdvancedCustomDrawItem;
+    ClearTileCache;
     ShowImageonHoverMenuItem.Enabled := True;
     ShowImagesMenuItem.Enabled := True;
 
@@ -2851,6 +3359,8 @@ with Sender as TMenuItem do
 
    FConfig.WriteBool('SGAllSettings', 'ViewAsIcons', Checked);
    FConfig.UpdateFile;
+
+   AdjustListViewSize(0);
  end;
 end;
 
@@ -2882,12 +3392,13 @@ with Sender as TMenuItem do
       // 3) Привязываем
       ListView1.LargeImages := FListItemHeightImages;
       ListView1.OnAdvancedCustomDrawItem := ListView1AdvancedCustomDrawItem;
+      ClearTileCache;
       ShowImageonHoverMenuItem.Enabled := True;
       ShowImagesMenuItem.Enabled := True;
 
       // 4) Устанавливаем «списочный» отступ
       ListView1.Invalidate;
-      ResizeListViewTiles(0);
+      AdjustListViewSize(0);
 
       // Ключевое: заставляем ListView не перекрашивать tile-background поверх нашей отрисовки
       ListView1.ControlStyle := ListView1.ControlStyle + [csOpaque];
@@ -2917,6 +3428,7 @@ with Sender as TMenuItem do
       ClearTileCache;
     end;
 
+    AdjustListViewSize(0);
     ListView1.Invalidate;
     FConfig.WriteBool('SGAllSettings', 'ViewAsList', Checked);
     FConfig.UpdateFile;
@@ -3263,6 +3775,17 @@ begin
     FullPath := TPath.Combine(LaunchBoxDir, AppPath);
     ShellOpen(FullPath);
   end;
+end;
+
+procedure TSGLMainForm.ViewImagesMenuItemClick(Sender: TObject);
+begin
+  if (ImgCurIndex < 0) or (ImgCurIndex >= ImgList.Count) then Exit;
+  if not Assigned(ScreenShotImage.Picture.Graphic) then Exit;
+
+  FullScreenForm.InformationBox.Visible := True;
+  FullScreenForm.Show;
+  UpdateFullScreenInfo;
+  FullScreenForm.FullScreenImage.Picture.Assign(ScreenShotImage.Picture);
 end;
 
 procedure TSGLMainForm.CreatedesktopshortcutMenuItemClick(Sender: TObject);
